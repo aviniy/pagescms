@@ -1,7 +1,7 @@
-import { type HTMLAttributes, useEffect, useRef, useState } from "react";
+import { type HTMLAttributes, useCallback, useEffect, useRef, useState } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import { BubbleMenu } from "@tiptap/react/menus";
+import { BubbleMenu, type BubbleMenuProps } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
@@ -63,6 +63,13 @@ export type ImageUploadHandler = (
   file: File,
   context: ImageUploadContext,
 ) => ImageUploadResult | null | Promise<ImageUploadResult | null>;
+
+const bubbleMenuOptions = {
+  placement: "top",
+  offset: 10,
+  flip: { padding: 8 },
+  shift: { padding: 8 },
+} satisfies BubbleMenuProps["options"];
 
 const DEFAULT_MAX_IMAGE_BYTES = 1_000_000;
 const UPLOADED_IMAGE_PRELOAD_TIMEOUT_MS = 8_000;
@@ -159,6 +166,8 @@ type BlockType =
 
 type ActiveState = {
   blockType: BlockType;
+  isInTable: boolean;
+  isOnImage: boolean;
   color: string;
   size: string;
   codeLanguage: string;
@@ -172,6 +181,8 @@ type ActiveState = {
 
 const defaultActiveState: ActiveState = {
   blockType: "paragraph",
+  isInTable: false,
+  isOnImage: false,
   color: "",
   size: "",
   codeLanguage: "",
@@ -296,8 +307,6 @@ export function Editor({
   const [markdownTextblocks] = useState(createMarkdownTextblocks);
   const [showTableActions, setShowTableActions] = useState(false);
   const [showAltInput, setShowAltInput] = useState(false);
-  const [isInTable, setIsInTable] = useState(false);
-  const [isOnImage, setIsOnImage] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [imageAltText, setImageAltText] = useState("");
   const bubbleMenuRef = useRef<HTMLDivElement>(null);
@@ -445,6 +454,8 @@ export function Editor({
 
       return {
         blockType,
+        isInTable: currentEditor.isActive("table") || currentEditor.isActive("tableRow") || currentEditor.isActive("tableCell"),
+        isOnImage: enableImages && currentEditor.isActive("image"),
         color: articleTypography ? currentEditor.getAttributes("textColor").value || "" : "",
         size: articleTypography ? currentEditor.getAttributes("textSize").value || "" : "",
         codeLanguage: currentEditor.isActive("codeBlock")
@@ -523,32 +534,21 @@ export function Editor({
     return () => cancelAnimationFrame(frameId);
   }, [showLinkInput]);
 
+  const { isInTable, isOnImage } = activeState;
   useEffect(() => {
-    if (!editor) return;
+    if (!isInTable) setShowTableActions(false);
+  }, [isInTable]);
+  useEffect(() => {
+    if (!isOnImage) setShowAltInput(false);
+  }, [isOnImage]);
 
-    const updateTableContext = () => {
-      const nextIsInTable =
-        editor.isActive("table") ||
-        editor.isActive("tableRow") ||
-        editor.isActive("tableHeader") ||
-        editor.isActive("tableCell");
-      const nextIsOnImage = enableImages && editor.isActive("image");
-
-      setIsInTable(nextIsInTable);
-      if (!nextIsInTable) setShowTableActions(false);
-      setIsOnImage(nextIsOnImage);
-      if (!nextIsOnImage) setShowAltInput(false);
-    };
-
-    updateTableContext();
-    editor.on("selectionUpdate", updateTableContext);
-    editor.on("transaction", updateTableContext);
-
-    return () => {
-      editor.off("selectionUpdate", updateTableContext);
-      editor.off("transaction", updateTableContext);
-    };
-  }, [editor, enableImages]);
+  const submenuOpen = showLinkInput || showTableActions || showAltInput;
+  const shouldShowBubble = useCallback<NonNullable<BubbleMenuProps["shouldShow"]>>(
+    ({ editor: current, from, to, view, element }) =>
+      (view.hasFocus() || element.contains(document.activeElement)) &&
+      (submenuOpen || current.isActive("codeBlock") || (!current.state.selection.empty && from !== to)),
+    [submenuOpen],
+  );
 
   // Slash extensions retain their initial callbacks, including the first render
   // before useEditor creates an instance. Resolve the current uploader via a ref.
@@ -935,23 +935,8 @@ export function Editor({
         ref={bubbleMenuRef}
         editor={editor}
         className="z-50 w-fit max-w-[95vw] text-popover-foreground outline-hidden"
-        options={{
-          placement: "top",
-          offset: 10,
-          flip: { padding: 8 },
-          shift: { padding: 8 },
-        }}
-        shouldShow={({ editor: bubbleEditor, from, to, view, element }) => {
-          const hasEditorFocus = view.hasFocus() || element.contains(document.activeElement);
-          if (!hasEditorFocus) return false;
-          return (
-            showLinkInput ||
-            showTableActions ||
-            showAltInput ||
-            bubbleEditor.isActive("codeBlock") ||
-            (!bubbleEditor.state.selection.empty && from !== to)
-          );
-        }}
+        options={bubbleMenuOptions}
+        shouldShow={shouldShowBubble}
       >
         <div className="flex flex-col gap-1">
           <div className="border-border bg-popover flex flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border p-1 shadow-sm whitespace-nowrap">
@@ -1005,7 +990,7 @@ export function Editor({
                 글자색
                 <input type="color" aria-label="선택한 글자색" className="h-6 w-7 cursor-pointer" disabled={disabled}
                   value={activeState.color || "#000000"} onChange={event => {
-                    if (!editor.state.selection.empty) editor.chain().focus().setMark("textColor", { value: event.target.value }).run();
+                    if (!editor.state.selection.empty) editor.commands.setMark("textColor", { value: event.target.value });
                   }} />
               </label>
               <select aria-label="글자색 프리셋" disabled={disabled} className={toolbarInputClass} value=""
