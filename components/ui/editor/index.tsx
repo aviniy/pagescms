@@ -14,6 +14,7 @@ import TableCell from "@tiptap/extension-table-cell";
 import { Markdown } from "@tiptap/markdown";
 import { type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
+import { TextColor, TextSize, inlineSizes } from "./typography";
 import { EnhancedCodeBlock } from "./code-block";
 import { createMarkdownTextblocks } from "./markdown-bold";
 import { copyEditorSelection, pasteEditorMarkdown } from "./clipboard";
@@ -108,6 +109,7 @@ export type EditorProps = {
   onPendingUploadsChange?: (count: number) => void;
   className?: string;
   editorClassName?: string;
+  articleTypography?: boolean;
 } & Omit<HTMLAttributes<HTMLDivElement>, "onChange" | "className">;
 export type {
   ImagePickerContext,
@@ -157,6 +159,8 @@ type BlockType =
 
 type ActiveState = {
   blockType: BlockType;
+  color: string;
+  size: string;
   codeLanguage: string;
   bold: boolean;
   italic: boolean;
@@ -168,6 +172,8 @@ type ActiveState = {
 
 const defaultActiveState: ActiveState = {
   blockType: "paragraph",
+  color: "",
+  size: "",
   codeLanguage: "",
   bold: false,
   italic: false,
@@ -283,6 +289,7 @@ export function Editor({
   onPendingUploadsChange,
   className,
   editorClassName,
+  articleTypography = false,
   ...props
 }: EditorProps) {
   const [showLinkInput, setShowLinkInput] = useState(false);
@@ -313,6 +320,7 @@ export function Editor({
         codeBlock: false,
       }),
       ...markdownTextblocks,
+      ...(articleTypography ? [TextColor, TextSize] : []),
       EnhancedCodeBlock,
       Underline,
       Link.configure({
@@ -437,6 +445,8 @@ export function Editor({
 
       return {
         blockType,
+        color: articleTypography ? currentEditor.getAttributes("textColor").value || "" : "",
+        size: articleTypography ? currentEditor.getAttributes("textSize").value || "" : "",
         codeLanguage: currentEditor.isActive("codeBlock")
           ? String(currentEditor.getAttributes("codeBlock")["language"] ?? "")
           : "",
@@ -990,6 +1000,35 @@ export function Editor({
                 />
               </div>
             ) : null}
+            {articleTypography && activeState.blockType !== "codeBlock" && !isOnImage && <>
+              <label className="inline-flex items-center gap-1 px-1 text-xs">
+                글자색
+                <input type="color" aria-label="선택한 글자색" className="h-6 w-7 cursor-pointer" disabled={disabled}
+                  value={activeState.color || "#000000"} onChange={event => {
+                    if (!editor.state.selection.empty) editor.chain().focus().setMark("textColor", { value: event.target.value }).run();
+                  }} />
+              </label>
+              <select aria-label="글자색 프리셋" disabled={disabled} className={toolbarInputClass} value=""
+                onChange={event => {
+                  if (editor.state.selection.empty) return;
+                  const value = event.target.value;
+                  const chain = editor.chain().focus();
+                  (value === "default" ? chain.unsetMark("textColor") : chain.setMark("textColor", { value })).run();
+                }}>
+                <option value="" disabled>색상 선택</option><option value="default">기본색</option>
+                <option value="#ffffff">흰색</option><option value="#000000">검정</option>
+              </select>
+              <select aria-label="선택한 글자 크기" className={toolbarInputClass} disabled={disabled} value={activeState.size}
+                onChange={event => {
+                  if (editor.state.selection.empty) return;
+                  const chain = editor.chain().focus();
+                  const value = event.target.value;
+                  (value ? chain.setMark("textSize", { value }) : chain.unsetMark("textSize")).run();
+                }}>
+                <option value="">기본 크기</option>
+                {inlineSizes.map(size => <option key={size} value={size + "px"}>{size}px</option>)}
+              </select>
+            </>}
             {inlineActions.map((action) =>
               renderIconButton({
                 label: action.label,

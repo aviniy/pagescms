@@ -1,5 +1,10 @@
 @reference "../../../app/globals.css";
 
+.cn-editor[data-body-font] .tiptap { font-size: var(--body-size, 16px); }
+.cn-editor[data-body-font="sans"] .tiptap { font-family: Inter, Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.cn-editor[data-body-font="serif"] .tiptap { font-family: "Batang", "AppleMyungjo", Georgia, serif; }
+.cn-editor[data-body-font="mono"] .tiptap { font-family: Consolas, "D2Coding", monospace; }
+
 @layer components {
   /* Grid items must shrink before a long code line can scroll inside its pre. */
   .cn-editor .tiptap {

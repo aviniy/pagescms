@@ -4,6 +4,7 @@ import { JSDOM } from "jsdom";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { TextColor, TextSize } from "./typography";
 import { createMarkdownTextblocks } from "./markdown-bold";
 import { copyEditorSelection, pasteEditorMarkdown } from "./clipboard";
 
@@ -14,7 +15,7 @@ Object.defineProperties(globalThis, {
   navigator: { value: dom.window.navigator, configurable: true },
 });
 const makeEditor = (content = "", contentType: "markdown" | "html" = "markdown") => new Editor({
-  extensions: [StarterKit.configure({ paragraph: false, heading: false }), ...createMarkdownTextblocks(), Markdown], content, contentType,
+  extensions: [StarterKit.configure({ paragraph: false, heading: false }), ...createMarkdownTextblocks(), TextColor, TextSize, Markdown], content, contentType,
 });
 
 test("reproduces stock Markdown losing bold before a Korean particle", () => {
@@ -64,6 +65,26 @@ test("toolbar bold and remove-bold preserve exact text and code examples", () =>
   assert.doesNotMatch(reloaded.getHTML(), /<strong>/);
   assert.equal(reloaded.getText(), text);
   editor.destroy(); reloaded.destroy();
+});
+
+test("selected color and size round-trip independently with Korean and bold", () => {
+  const editor = makeEditor("앞 선택한 글 뒤");
+  editor.commands.setTextSelection({ from: 3, to: 8 });
+  editor.commands.setMark("textColor", { value: "#ac3498" });
+  editor.commands.setMark("textSize", { value: "24px" });
+  editor.commands.setBold();
+  const saved = editor.getMarkdown();
+  assert.match(saved, /font-size:\s*24px/);
+  const reopened = makeEditor(saved);
+  assert.deepEqual(reopened.getJSON(), editor.getJSON());
+  const spans = reopened.state.doc.firstChild!.content;
+  assert.equal(spans.firstChild!.marks.length, 0);
+  assert.equal(spans.lastChild!.marks.length, 0);
+  reopened.commands.setTextSelection({ from: 3, to: 8 });
+  reopened.commands.unsetMark("textColor");
+  assert.doesNotMatch(reopened.getMarkdown(), /color:/);
+  assert.match(reopened.getMarkdown(), /font-size:\s*24px/);
+  editor.destroy(); reopened.destroy();
 });
 
 test("internal Markdown copy/paste preserves punctuation-ending bold", () => {

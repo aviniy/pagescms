@@ -6,15 +6,18 @@ import { DOMSerializer, type Schema } from "@tiptap/pm/model";
 // Markdown delimiters cannot close after punctuation immediately followed by a
 // letter: **Caesar cipher)**는 reloads as literal stars. Semantic inline HTML
 // preserves the exact selection without adding spaces or changing the prose.
-const hasBold = (node: JSONContent): boolean =>
-  Boolean(node.marks?.some((mark) => mark.type === "bold") || node.content?.some(hasBold));
+const needsInlineHtml = (node: JSONContent): boolean =>
+  Boolean(node.marks?.some((mark) => ["bold", "textColor", "textSize"].includes(mark.type)) || node.content?.some(needsInlineHtml));
 
 function inlineHtml(schema: Schema, node: JSONContent): string {
   const container = document.createElement("div");
   container.append(DOMSerializer.fromSchema(schema).serializeFragment(schema.nodeFromJSON(node).content));
   // Parse as one inline HTML fragment so spaces at adjacent mark boundaries
   // are not trimmed independently (for example bold text beside inline code).
-  return `<span>${container.innerHTML}</span>`;
+  // The Markdown HTML tokenizer stops at the first matching closing tag.
+  // A distinct wrapper keeps nested color and size spans in one fragment.
+  const wrapper = container.querySelector("span[style]") ? "cms-inline" : "span";
+  return `<${wrapper}>${container.innerHTML}</${wrapper}>`;
 }
 
 // Serialize the entire inline fragment together: mixing Markdown links/italics
@@ -28,14 +31,14 @@ export function createMarkdownTextblocks() {
     Paragraph.extend({
       onBeforeCreate,
       renderMarkdown(node, helpers, context) {
-        if (hasBold(node)) return inlineHtml(schema, node);
+        if (needsInlineHtml(node)) return inlineHtml(schema, node);
         return this.parent?.(node, helpers, context) ?? helpers.renderChildren(node.content ?? []);
       },
     }),
     Heading.extend({
       onBeforeCreate,
       renderMarkdown(node, helpers, context) {
-        if (hasBold(node)) return `${"#".repeat(Number(node.attrs?.level ?? 1))} ${inlineHtml(schema, node)}`;
+        if (needsInlineHtml(node)) return `${"#".repeat(Number(node.attrs?.level ?? 1))} ${inlineHtml(schema, node)}`;
         return this.parent?.(node, helpers, context) ?? "";
       },
     }),

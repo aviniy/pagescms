@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFormContext } from "react-hook-form";
+import { useFormContext, useWatch } from "react-hook-form";
 import { createPortal } from "react-dom";
 import { Editor, type ImagePickerContext } from "@/components/ui/editor";
 import { Textarea } from "@/components/ui/textarea";
+import { LabPreview } from "./lab-preview";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
@@ -54,6 +55,8 @@ type MediaSchema = {
 type FieldOptions = {
   format?: "html" | "markdown";
   switcher?: boolean;
+  articleTypography?: boolean;
+  labPreview?: boolean;
   media?: false | string;
   path?: string;
   extensions?: string[];
@@ -332,6 +335,8 @@ const EditComponent = forwardRef(
     const form = useFormContext();
 
     const options = field?.options ?? {};
+    const articleTypography = options.articleTypography === true;
+    const [bodyFont, bodySize] = useWatch({ control: form.control, name: ["bodyFont", "bodySize"], disabled: !articleTypography });
     const isReadonly = Boolean(field?.readonly);
     const format = options.format === "html" ? "html" : "markdown";
     const showSwitcher = options.switcher !== false;
@@ -889,6 +894,7 @@ const EditComponent = forwardRef(
             labelSlotEl,
           )}
 
+        {options.labPreview === true && <LabPreview body={mode === "source" ? sourceValue : canonicalValue} format={format} />}
         {mode === "editor" ? (
           !hasHydratedEditor && isTransforming ? (
             <Skeleton className="h-40 w-full rounded-md" />
@@ -917,6 +923,9 @@ const EditComponent = forwardRef(
                 onChangeRegistered?.();
               }}
               format={format}
+              articleTypography={articleTypography}
+              data-body-font={articleTypography ? bodyFont || "sans" : undefined}
+              style={articleTypography ? { "--body-size": /^\d{1,2}px$/.test(bodySize) ? bodySize : "16px" } as React.CSSProperties : undefined}
               className="cn-editor"
               enableImages={Boolean(mediaConfig)}
               enableImagePasteDrop={Boolean(mediaConfig)}
