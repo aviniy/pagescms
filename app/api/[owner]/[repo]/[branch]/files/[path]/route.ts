@@ -9,7 +9,10 @@ import { getConfig, updateConfig } from "@/lib/config-store";
 import { getFileExtension, getFileName, normalizePath, serializedTypes, getParentPath } from "@/lib/utils/file";
 import { assertGithubIdentity } from "@/lib/authz-shared";
 import { getToken } from "@/lib/token";
-import { updateFileCache } from "@/lib/github-cache-file";
+import { getCollectionCache, updateFileCache } from "@/lib/github-cache-file";
+import { isLabSlugField } from "@/lib/filename";
+import { conflictingLabSlug } from "@/lib/lab-path";
+import type { Field } from "@/types/field";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import mergeWith from "lodash.mergewith";
 import { buildCommitTokens, resolveCommitIdentity, resolveCommitMessage } from "@/lib/commit-message";
@@ -45,7 +48,7 @@ export async function POST(
     if (!config && normalizedPath !== ".pages.yml") throw new Error(`Configuration not found for ${params.owner}/${params.repo}/${params.branch}.`);
 
     const data: any = await request.json();
-    const onConflict = data.onConflict === "error" ? "error" : "rename";
+    let onConflict: "error" | "rename" = data.onConflict === "error" ? "error" : "rename";
 
     let contentBase64;
     let schema;
@@ -122,6 +125,10 @@ export async function POST(
 
             let finalContentObject = JSON.parse(JSON.stringify(unwrappedContentObject));
 
+            const hasLabSlug = schema.fields.some(isLabSlugField);
+            let checkLabPath = hasLabSlug && !finalContentObject.draft;
+            if (hasLabSlug) onConflict = "error";
+
             if (config?.object?.settings?.content?.merge && data.sha && !schema.list) {
               const octokit = createOctokitInstance(token);
               const response = await octokit.rest.repos.getContent({
@@ -140,6 +147,12 @@ export async function POST(
               const existingContent = Buffer.from(response.data.content, "base64").toString();
               const existingContentObject = parse(existingContent, { format: schema.format, delimiters: schema.delimiters });
 
+              if (checkLabPath && !existingContentObject.draft
+                && existingContentObject.category === unwrappedContentObject.category
+                && (existingContentObject.urlSlug || "") === (unwrappedContentObject.urlSlug || "")) {
+                checkLabPath = false;
+              }
+
               finalContentObject = mergeWith({}, existingContentObject, unwrappedContentObject, (objValue: any, srcValue: any) => {
                 if (Array.isArray(srcValue)) {
                   return srcValue;
@@ -147,6 +160,20 @@ export async function POST(
               });
             }
             
+            if (checkLabPath) {
+              const entries = await getCollectionCache(params.owner, params.repo, params.branch, schema.path, token);
+              const categories = schema.fields.find((field: Field) => field.name === "category")?.options?.values ?? [];
+              const { format, delimiters } = schema;
+              const others = entries
+                .filter(entry => entry.content && /\.mdx?$/i.test(entry.name) && entry.path !== normalizedPath)
+                .map(entry => ({
+                  filename: entry.name,
+                  post: parse(entry.content!, { format, delimiters }),
+                }));
+              const conflict = conflictingLabSlug(getFileName(normalizedPath), finalContentObject, categories, others);
+              if (conflict) throw createHttpError(`이미 사용 중인 글 주소입니다. 다른 주소를 입력해 주세요. (/${conflict}/)`, 409);
+            }
+
             const stringifiedContentObject = stringify(
               sanitizeObject(finalContentObject),
               {

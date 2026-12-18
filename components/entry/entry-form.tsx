@@ -28,6 +28,7 @@ import {
   sanitizeObject,
 } from "@/lib/schema";
 import { Field } from "@/types/field";
+import { isLabSlugField } from "@/lib/filename";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -1173,6 +1174,10 @@ const EntryForm = ({
 
   const handleSubmit = useCallback(
     async (values: Record<string, unknown>) => {
+      // Keep both draft snapshots aligned with the normalized value written to the file.
+      if (typeof values.urlSlug === "string" && fields.some(isLabSlugField) && values.urlSlug !== form.getValues("urlSlug")) {
+        form.setValue("urlSlug", values.urlSlug, { shouldDirty: true });
+      }
       const latestValues = structuredClone(form.getValues()) as Record<string, unknown>;
       if (serverDraft) await server.save();
       const result = await onSubmit(latestValues);
@@ -1181,7 +1186,7 @@ const EntryForm = ({
         if (serverDraft && typeof result === "object") await server.save({ path: result.path, baseSha: result.sha });
       }
     },
-    [form, onSubmit, draft, server, serverDraft],
+    [fields, form, onSubmit, draft, server, serverDraft],
   );
 
   const handleError = () => {

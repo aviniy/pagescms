@@ -28,6 +28,8 @@ import {
   normalizePath
 } from "@/lib/utils/file";
 import type { ApiSuccess, EntryData, EntryHistoryItem } from "@/types/api";
+import type { Field } from "@/types/field";
+import { isLabSlugField } from "@/lib/filename";
 import { EntryForm } from "./entry-form";
 import { EntryHistoryDropdown } from "./entry-history";
 import { EmptyCreate } from "@/components/empty-create";
@@ -187,7 +189,14 @@ export function Entry({
   const [filenameValue, setFilenameValue] = useState("");
   const [isFilenameUnlocked, setIsFilenameUnlocked] = useState(false);
   
+  const hasLabSlug = schema?.fields?.some(isLabSlugField);
   const entryFields = useMemo(() => {
+    if (hasLabSlug) {
+      const categories = schema.fields.find((field: Field) => field.name === "category")?.options?.values;
+      return schema.fields.map((field: Field) => isLabSlugField(field)
+        ? { ...field, options: { ...field.options, categories, filename: path ? getFileName(path) : undefined } }
+        : field);
+    }
     return !schema?.fields || schema.fields.length === 0
       ? [{
           name: "body",
@@ -212,7 +221,7 @@ export function Entry({
             fields: schema.fields
           }]
         : schema.fields;
-  }, [schema, entry, path, showFilenameField]);
+  }, [schema, entry, path, showFilenameField, hasLabSlug]);
 
   const entryContentObject = useMemo(() => {
     return path

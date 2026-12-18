@@ -2,7 +2,7 @@
  * Helper functions for the schema defined in .pages.yml
  */
 
-import { formatEntryFilename } from "./filename";
+import { formatEntryFilename, isLabSlugField, labFilename } from "./filename";
 import { defaultValues, schemas } from "@/fields/registry";
 import { z } from "zod";
 import { Field } from "@/types/field";
@@ -413,6 +413,9 @@ const generateFilename = (
   schema: Record<string, any>,
   state: Record<string, any>
 ) => {
+  if (schema?.fields?.some(isLabSlugField)) {
+    return labFilename(state);
+  }
   return formatEntryFilename(pattern, getPrimaryField(schema), (field) => safeAccess(state, field));
 };
 

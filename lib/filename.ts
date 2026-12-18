@@ -1,8 +1,11 @@
 import { format } from "date-fns";
 import slugify from "slugify";
+import type { Field } from "../types/field";
 
 const encoder = new TextEncoder();
 const maxSegmentBytes = 255;
+const windowsDeviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+const maxLabSlugBytes = maxSegmentBytes - ".md".length;
 
 function slugifyField(value: unknown): string {
   const text = String(value ?? "").normalize("NFC");
@@ -52,7 +55,45 @@ export function formatEntryFilename(
     });
 
     if (!name || (name.startsWith(".") && !segment.startsWith("."))) return `untitled${name}`;
-    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) return `_${name}`;
+    if (windowsDeviceName.test(name)) return `_${name}`;
     return name;
   }).join("/");
+}
+
+export function isLabSlugField(field: Field): boolean {
+  return field.name === "urlSlug" && field.type === "string" && field.options?.labSlug === true;
+}
+
+export function normalizeLabSlug(input: string): string {
+  return input.trim().replace(/\.md$/i, "").trimEnd().normalize("NFC").replace(/\s+/g, "-").toLowerCase();
+}
+
+export function validateLabSlug(input: string): true | string {
+  if (!input?.trim()) return true;
+  const slug = normalizeLabSlug(input);
+  if (!/^[a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ]+(?:-[a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ]+)*$/.test(slug)) {
+    return "한글, 영문, 숫자를 사용하고 단어 사이는 하이픈(-) 하나로 연결해 주세요.";
+  }
+  if (windowsDeviceName.test(slug)) return "Windows 예약어는 파일명으로 사용할 수 없어요.";
+  if (encoder.encode(slug).length > maxLabSlugBytes) {
+    return `주소는 확장자를 제외하고 UTF-8 기준 ${maxLabSlugBytes}바이트까지 입력할 수 있어요.`;
+  }
+  return true;
+}
+
+type LabFilenameInput = {
+  title?: unknown;
+  category?: unknown;
+  urlSlug?: unknown;
+};
+
+export function labFilename({ title, category, urlSlug }: LabFilenameInput): string {
+  if (typeof urlSlug === "string" && urlSlug.trim() && validateLabSlug(urlSlug) === true) {
+    return `${normalizeLabSlug(urlSlug)}.md`;
+  }
+
+  const problemNumber = category === "Baekjoon" && typeof title === "string"
+    ? title.normalize("NFC").trim().match(/^(?:(?:백준|boj|baekjoon)\s*)?#?(\d+)(?:\s*번)?(?=$|[\s:.-])/i)?.[1]
+    : undefined;
+  return formatEntryFilename("{title}.md", "title", () => problemNumber ?? title);
 }
