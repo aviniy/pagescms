@@ -2,11 +2,10 @@
  * Helper functions for the schema defined in .pages.yml
  */
 
-import slugify from "slugify";
+import { formatEntryFilename } from "./filename";
 import { defaultValues, schemas } from "@/fields/registry";
 import { z } from "zod";
 import { Field } from "@/types/field";
-import { format } from "date-fns";
 
 type SchemaGroupTrailItem = {
   name: string;
@@ -414,27 +413,7 @@ const generateFilename = (
   schema: Record<string, any>,
   state: Record<string, any>
 ) => {
-  // Replace date placeholders
-  const now = new Date();
-  pattern = pattern.replace(/\{year\}/g, format(now, 'yyyy'))
-    .replace(/\{month\}/g, format(now, 'MM'))
-    .replace(/\{day\}/g, format(now, 'dd'))
-    .replace(/\{hour\}/g, format(now, 'HH'))
-    .replace(/\{minute\}/g, format(now, 'mm'))
-    .replace(/\{second\}/g, format(now, 'ss'));
-
-  // Replace `{primary}` and `{slug}` with the actual name of the primary field.
-  // `{slug}` is kept as an alias for compatibility with existing configs.
-  const primaryField = getPrimaryField(schema);
-  pattern = pattern
-    .replace(/\{primary\}/g, primaryField ? `{fields.${primaryField}}` : "untitled")
-    .replace(/\{slug\}/g, primaryField ? `{fields.${primaryField}}` : "untitled");
-  
-  // Replace field placeholders, accepting both `{fields.title}` and `{title}`.
-  return pattern.replace(/\{(?:fields\.)?([^}]+)\}/g, (_, fieldName) => {
-    const value = safeAccess(state, fieldName);
-    return value ? slugify(String(value), { lower: true, strict: true }) : "";
-  });
+  return formatEntryFilename(pattern, getPrimaryField(schema), (field) => safeAccess(state, field));
 };
 
 // Extract a date from a filename when possible

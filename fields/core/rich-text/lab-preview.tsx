@@ -49,7 +49,7 @@ export function LabPreview({ body, format }: { body: string; format: "markdown" 
           setTheme(next);
           frame.current?.contentWindow?.postMessage({ ...draft, theme: next, type: "lab:article-preview" }, origin);
         }}>
-          <option value="light">밝게</option><option value="dark">어둡게</option><option value="blueprint">청사진 (테스트)</option>
+          <option value="light">밝게</option><option value="dark">어둡게</option><option value="blueprint">청사진</option>
         </select></label>
         <Button type="button" size="sm" variant="outline" onClick={() => dialog.current?.close()}>닫기</Button>
       </div>

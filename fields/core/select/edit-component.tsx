@@ -16,10 +16,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 
-type Option = {
-  value: string;
-  label: string;
-};
+import { HierarchySelect, type Option } from "./hierarchy";
 
 const normalizeOption = (option: any): Option => {
   if (typeof option === "object" && option !== null) {
@@ -27,6 +24,7 @@ const normalizeOption = (option: any): Option => {
     return {
       value: String(value ?? ""),
       label: String(option.label ?? value ?? ""),
+      ...(typeof option.parent === "string" && { parent: option.parent }),
     };
   }
 
@@ -81,6 +79,25 @@ const EditComponent = (props: any) => {
       normalizeOption(value)
     );
   }, [multiple, options, value]);
+
+  const levels = field.options?.hierarchy;
+  if (field.type === "select" && !multiple && Array.isArray(levels) && levels.length > 0) {
+    return (
+      <HierarchySelect
+        options={options}
+        levels={levels}
+        value={(selectedValue as Option | null)?.value}
+        readOnly={isReadonly}
+        required={field.required}
+        onChange={onChange}
+        onBlur={props.onBlur}
+        ref={props.ref}
+        id={props.id}
+        aria-describedby={props["aria-describedby"]}
+        aria-invalid={props["aria-invalid"]}
+      />
+    );
+  }
 
   const placeholder = isReadonly
     ? undefined
