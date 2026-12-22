@@ -33,6 +33,25 @@
    @apply mt-6 mb-2 scroll-m-20 text-2xl font-semibold tracking-tight;
  }
 
+ .cn-editor:where([data-body-font]) .tiptap {
+   & :is(h1, h2, h3) {
+     margin: 1em 0 .5em;
+     font-weight: 600;
+     line-height: 1.3;
+     letter-spacing: -.01em;
+     text-wrap: wrap;
+   }
+
+   & h1 { font-size: 1.875rem; }
+   & h2 { font-size: 1.5rem; }
+   & h3 { font-size: 1.25rem; }
+
+   & :is(h1, h2, h3) code {
+     font-size: inherit;
+     line-height: inherit;
+   }
+ }
+
  .cn-editor .tiptap p {
    @apply leading-7 [&:not(:first-child)]:mt-4;
  }
