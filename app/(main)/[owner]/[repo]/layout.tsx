@@ -5,7 +5,7 @@ import { RepoProvider } from "@/contexts/repo-context";
 import { getServerSession } from "@/lib/session-server";
 import { getRepoSnapshot } from "@/lib/github-cache-file";
 import { GithubAuthExpired } from "@/components/github-auth-expired";
-import { isGithubAuthError } from "@/lib/github-auth";
+import { githubRecovery } from "@/lib/github-auth";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -57,9 +57,8 @@ export default async function Layout({
       </RepoProvider>
     );
   } catch (error: any) {
-    if (isGithubAuthError(error)) {
-      return <GithubAuthExpired />;
-    }
+    const recovery = githubRecovery(error);
+    if (recovery) return <GithubAuthExpired recovery={recovery} />;
 
     switch (error.status) {
       case 404:

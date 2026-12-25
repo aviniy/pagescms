@@ -5,6 +5,8 @@ import { ConfigProvider } from "@/contexts/config-context";
 import { RepoLayout } from "@/components/repo/repo-layout";
 import { getServerSession } from "@/lib/session-server";
 import { getToken } from "@/lib/token";
+import { githubRecovery } from "@/lib/github-auth";
+import { GithubAuthExpired } from "@/components/github-auth-expired";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -55,6 +57,8 @@ export default async function Layout({
       config = syncedConfig;
     }
   } catch (error: any) {
+    const recovery = githubRecovery(error);
+    if (recovery) return <GithubAuthExpired recovery={recovery} />;
     if (error.status === 404) {
       if (error.response?.data?.message === "Not Found") {
         // Let downstream pages (especially /configuration via Entry) handle missing .pages.yml.

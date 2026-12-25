@@ -12,6 +12,12 @@ import { bindCollaboratorInvitesToUser } from "@/lib/collaborator-access";
 import { LoginEmailTemplate } from "@/components/email/login";
 import { render } from "@react-email/render";
 import { sessionPolicy } from "@/lib/session-policy";
+import { githubRefresh } from "@/lib/github-refresh";
+
+const githubClient = {
+  clientId: process.env.GITHUB_APP_CLIENT_ID as string,
+  clientSecret: process.env.GITHUB_APP_CLIENT_SECRET as string,
+};
 
 export const auth = betterAuth({
   session: sessionPolicy,
@@ -37,8 +43,8 @@ export const auth = betterAuth({
   },
   socialProviders: {
     github: {
-      clientId: process.env.GITHUB_APP_CLIENT_ID as string,
-      clientSecret: process.env.GITHUB_APP_CLIENT_SECRET as string,
+      ...githubClient,
+      refreshAccessToken: githubRefresh(githubClient),
       overrideUserInfoOnSignIn: false,
       mapProfileToUser: (profile) => ({
         name: profile.name ?? profile.login,

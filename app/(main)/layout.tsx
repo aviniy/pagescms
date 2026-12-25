@@ -6,7 +6,7 @@ import { PublicationProvider } from "@/contexts/publication-context";
 import { User } from "@/types/user";
 import { getServerSession } from "@/lib/session-server";
 import { GithubAuthExpired } from "@/components/github-auth-expired";
-import { isGithubAuthError } from "@/lib/github-auth";
+import { githubRecovery } from "@/lib/github-auth";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import { hasAdminAccess } from "@/lib/admin";
 
@@ -28,9 +28,8 @@ export default async function Layout({
   try {
     accounts = await getAccounts(session.user as User);
   } catch (error) {
-    if (isGithubAuthError(error)) {
-      return <GithubAuthExpired />;
-    }
+    const recovery = githubRecovery(error);
+    if (recovery) return <GithubAuthExpired recovery={recovery} />;
     throw error;
   }
 

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { GithubAuthExpired } from "@/components/github-auth-expired";
-import { isGithubAuthError } from "@/lib/github-auth";
+import { githubRecovery } from "@/lib/github-auth";
 import {
   Empty,
   EmptyContent,
@@ -24,9 +24,8 @@ export default function Error({
     console.error(error);
   }, [error]);
 
-  if (isGithubAuthError(error)) {
-    return <GithubAuthExpired />;
-  }
+  const recovery = githubRecovery(error);
+  if (recovery) return <GithubAuthExpired recovery={recovery} />;
 
   return (
     <Empty className="absolute inset-0 border-0 rounded-none">

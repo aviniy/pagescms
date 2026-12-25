@@ -1,4 +1,4 @@
-import { createHttpError } from "./api-error";
+import { GithubConnectionError } from "./github-auth";
 
 type GithubAccount = {
   accessToken: string | null;
@@ -13,14 +13,14 @@ export function createGithubTokenResolver({ readAccount, refresh }: {
   refresh: (userId: string) => Promise<TokenResult>;
 }) {
   const inFlight = new Map<string, Promise<string>>();
-  const usable = (account: GithubAccount | undefined) => Boolean(account?.accessToken
-    && (!account.accessTokenExpiresAt || account.accessTokenExpiresAt.getTime() > Date.now() + 5000));
+  const usable = (account?: TokenResult | GithubAccount) => Boolean(account?.accessToken
+    && (account.accessTokenExpiresAt == null || new Date(account.accessTokenExpiresAt).getTime() > Date.now() + 5000));
 
   return async (userId: string): Promise<string> => {
     const account = await readAccount(userId);
     if (usable(account)) return account!.accessToken!;
     if (!account?.refreshToken || (account.refreshTokenExpiresAt && account.refreshTokenExpiresAt.getTime() <= Date.now())) {
-      throw createHttpError("GitHub authentication failed. Please sign in to GitHub again.", 401);
+      throw new GithubConnectionError(401);
     }
     const pending = inFlight.get(userId);
     if (pending) return pending;
@@ -30,15 +30,18 @@ export function createGithubTokenResolver({ readAccount, refresh }: {
         const current = await readAccount(userId);
         if (usable(current)) return current!.accessToken!;
         const tokens = await refresh(userId);
-        if (!tokens.accessToken || (tokens.accessTokenExpiresAt && new Date(tokens.accessTokenExpiresAt).getTime() <= Date.now())) {
-          throw new Error("Refreshed token is expired.");
-        }
+        if (!usable(tokens)) throw new GithubConnectionError(503);
         return tokens.accessToken;
-      } catch {
-        const current = await readAccount(userId);
-        if (usable(current)) return current!.accessToken!;
-        // A failed upstream refresh must not delete the valid CMS session.
-        throw createHttpError("GitHub 연결 갱신에 실패했어요. 잠시 후 다시 저장해 주세요. 초안은 브라우저에 보관돼요.", 503);
+      } catch (error) {
+        // A second server can receive a rejection before the winner commits.
+        // Recheck the account, without replaying the single-use refresh token.
+        const rejected = error instanceof GithubConnectionError && error.status === 401;
+        for (const delay of rejected ? [0, 100, 300, 600] : [0]) {
+          if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+          const current = await readAccount(userId);
+          if (usable(current)) return current!.accessToken!;
+        }
+        throw new GithubConnectionError(rejected ? 401 : 503);
       }
     })();
     inFlight.set(userId, job);

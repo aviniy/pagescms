@@ -16,6 +16,7 @@ import { getGithubAccount } from "@/lib/github-account";
 import { createHttpError } from "@/lib/api-error";
 import { collaboratorMatchesUserForRepo } from "@/lib/collaborator-access";
 import { createGithubTokenResolver } from "@/lib/github-user-token";
+import { withGithubRefresh } from "@/lib/github-refresh";
 
 const installationTokenRefreshInFlight = new Map<number, Promise<string>>();
 const resolveUserToken = createGithubTokenResolver({
@@ -25,7 +26,7 @@ const resolveUserToken = createGithubTokenResolver({
   refresh: async (userId) => {
     // Dynamic import avoids the auth -> profile sync -> token import cycle.
     const { auth } = await import("@/lib/auth");
-    return auth.api.getAccessToken({ body: { providerId: "github", userId } });
+    return withGithubRefresh(() => auth.api.getAccessToken({ body: { providerId: "github", userId } }));
   },
 });
 
@@ -39,17 +40,15 @@ const getToken = cache(async (
   const githubAccount = await getGithubAccount(user.id);
   let githubAuthError: unknown;
   if (githubAccount?.accessToken) {
-    let userToken: string | undefined;
-    try { userToken = await getUserToken(user.id); }
-    catch (error) {
+    try {
+      const userToken = await getUserToken(user.id);
+      if (await canAccessRepoWithToken(userToken, owner, repo)) {
+        return { token: userToken, source: "user" as const };
+      }
+    } catch (error) {
       if ((error as { status?: number }).status !== 401) throw error;
       githubAuthError = error;
     }
-    const hasGithubAccess = userToken && await canAccessRepoWithToken(userToken, owner, repo);
-    if (hasGithubAccess) return {
-      token: userToken!,
-      source: "user" as const,
-    };
   }
 
   const permission = await db.query.collaboratorTable.findFirst({
@@ -168,7 +167,8 @@ const canAccessRepoWithToken = async (
     const octokit = createOctokitInstance(token);
     await octokit.rest.repos.get({ owner, repo });
     return true;
-  } catch {
+  } catch (error) {
+    if ((error as { status?: number })?.status === 401) throw error;
     return false;
   }
 };
